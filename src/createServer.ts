@@ -11,9 +11,11 @@ import {
   listBoardsTool,
   getBoardDetailsTool,
   getListsTool,
+  createBoardTool,
   handleListBoards,
   handleGetBoardDetails,
   handleGetLists,
+  handleCreateBoard,
 } from './tools/boards.js';
 
 import {
@@ -104,6 +106,7 @@ export function createTrelloServer(apiKey: string, token: string): Server {
         trelloSearchTool,
         trelloGetUserBoardsTool,
         getBoardDetailsTool,
+        createBoardTool,
         getCardTool,
         createCardTool,
         // Phase 2: Core operations
@@ -146,6 +149,8 @@ export function createTrelloServer(apiKey: string, token: string): Server {
         return await handleTrelloGetUserBoards(argsWithCredentials);
       case 'get_board_details':
         return await handleGetBoardDetails(argsWithCredentials);
+      case 'create_board':
+        return await handleCreateBoard(argsWithCredentials);
       case 'get_card':
         return await handleGetCard(argsWithCredentials);
       case 'create_card':

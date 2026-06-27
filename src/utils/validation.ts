@@ -28,6 +28,14 @@ export const getBoardListsSchema = z.object({
   filter: z.enum(['all', 'open', 'closed']).optional().default('open')
 });
 
+export const createBoardSchema = z.object({
+  apiKey: z.string().min(1, 'API key is required'),
+  token: z.string().min(1, 'Token is required'),
+  name: z.string().min(1, 'Board name is required').max(16384, 'Board name too long'),
+  desc: z.string().max(16384, 'Description too long').optional(),
+  defaultLists: z.boolean().optional()
+});
+
 export const createCardSchema = z.object({
   apiKey: z.string().min(1, 'API key is required'),
   token: z.string().min(1, 'Token is required'),
@@ -90,6 +98,10 @@ export function validateGetBoard(data: unknown) {
 
 export function validateGetBoardLists(data: unknown) {
   return getBoardListsSchema.parse(data);
+}
+
+export function validateCreateBoard(data: unknown) {
+  return createBoardSchema.parse(data);
 }
 
 export function validateCreateCard(data: unknown) {

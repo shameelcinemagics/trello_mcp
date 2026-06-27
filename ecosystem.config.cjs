@@ -5,16 +5,16 @@
 //   pm2 restart trello-mcp
 //   pm2 save && pm2 startup   # persist across reboots
 //
-// Credentials can be set here, but prefer a non-committed file:
-//   pm2 start ecosystem.config.cjs            (uses env below)
-// or load from a separate env file you keep out of git.
+// Credentials are read from the project's .env file (loaded by the server via
+// process.loadEnvFile()). Do NOT set TRELLO_*/MCP_AUTH_TOKEN here — empty values
+// would override .env and make the server exit on startup.
 
 module.exports = {
   apps: [
     {
       name: 'trello-mcp',
       script: 'dist/http-server.js',
-      // Use the project directory as cwd so relative paths resolve.
+      // Use the project directory as cwd so .env and relative paths resolve.
       cwd: __dirname,
       instances: 1,
       exec_mode: 'fork',
@@ -26,13 +26,6 @@ module.exports = {
       time: true,
       env: {
         NODE_ENV: 'production',
-        HOST: '0.0.0.0',
-        PORT: '3000',
-        // --- Required: fill these in (or set them in your shell/env file) ---
-        TRELLO_API_KEY: process.env.TRELLO_API_KEY || '',
-        TRELLO_TOKEN: process.env.TRELLO_TOKEN || '',
-        // --- Recommended: protect the public endpoint with a bearer token ---
-        MCP_AUTH_TOKEN: process.env.MCP_AUTH_TOKEN || '',
       },
     },
   ],

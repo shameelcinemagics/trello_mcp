@@ -295,6 +295,21 @@ export class TrelloClient {
     );
   }
 
+  async createBoard(boardData: {
+    name: string;
+    desc?: string;
+    defaultLists?: boolean;
+  }): Promise<TrelloApiResponse<TrelloBoard>> {
+    return this.makeRequest<TrelloBoard>(
+      '/boards',
+      {
+        method: 'POST',
+        body: JSON.stringify(boardData)
+      },
+      `Create board "${boardData.name}"`
+    );
+  }
+
   async getBoard(boardId: string, includeDetails = false): Promise<TrelloApiResponse<TrelloBoard>> {
     const params: Record<string, string> = {};
     if (includeDetails) {

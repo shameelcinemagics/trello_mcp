@@ -1,5 +1,6 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import cors from 'cors';
 import { randomUUID } from 'node:crypto';
 
 // Load variables from a local .env file if present (does not override vars
@@ -31,6 +32,19 @@ if (!TRELLO_API_KEY || !TRELLO_TOKEN) {
 }
 
 const app = express();
+
+// CORS — required for browser-based MCP clients (e.g. claude.ai web). The
+// Mcp-Session-Id header must be exposed so the client can read it after
+// initialize, and allowed so it can be sent on follow-up requests.
+app.use(
+  cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'mcp-session-id', 'mcp-protocol-version', 'accept'],
+    exposedHeaders: ['Mcp-Session-Id'],
+  })
+);
+
 app.use(express.json());
 
 // Active Streamable HTTP sessions, keyed by Mcp-Session-Id.

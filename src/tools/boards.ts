@@ -1,11 +1,12 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { TrelloClient } from '../trello/client.js';
-import { 
-  validateListBoards, 
-  validateGetBoard, 
-  validateGetBoardLists, 
-  formatValidationError 
+import {
+  validateListBoards,
+  validateGetBoard,
+  validateGetBoardLists,
+  validateCreateBoard,
+  formatValidationError
 } from '../utils/validation.js';
 
 export const listBoardsTool: Tool = {
@@ -75,6 +76,86 @@ export async function handleListBoards(args: unknown) {
         {
           type: 'text' as const,
           text: `Error listing boards: ${errorMessage}`
+        }
+      ],
+      isError: true
+    };
+  }
+}
+
+export const createBoardTool: Tool = {
+  name: 'create_board',
+  description: 'Create a new Trello board. Optionally set a description and choose whether to add the default lists (To Do, Doing, Done).',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      apiKey: {
+        type: 'string',
+        description: 'Trello API key (automatically provided by Claude.app from your stored credentials)'
+      },
+      token: {
+        type: 'string',
+        description: 'Trello API token (automatically provided by Claude.app from your stored credentials)'
+      },
+      name: {
+        type: 'string',
+        description: 'Name of the new board'
+      },
+      desc: {
+        type: 'string',
+        description: 'Optional description for the board'
+      },
+      defaultLists: {
+        type: 'boolean',
+        description: 'Whether to create the default lists (To Do, Doing, Done). Defaults to true.'
+      }
+    },
+    required: ['apiKey', 'token', 'name']
+  }
+};
+
+export async function handleCreateBoard(args: unknown) {
+  try {
+    const { apiKey, token, name, desc, defaultLists } = validateCreateBoard(args);
+    const client = new TrelloClient({ apiKey, token });
+
+    const boardData: { name: string; desc?: string; defaultLists?: boolean } = { name };
+    if (desc !== undefined) boardData.desc = desc;
+    if (defaultLists !== undefined) boardData.defaultLists = defaultLists;
+
+    const response = await client.createBoard(boardData);
+    const board = response.data;
+
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify({
+            summary: `Created board "${board.name}"`,
+            board: {
+              id: board.id,
+              name: board.name,
+              description: board.desc || 'No description',
+              url: board.shortUrl || board.url,
+              closed: board.closed
+            },
+            rateLimit: response.rateLimit
+          }, null, 2)
+        }
+      ]
+    };
+  } catch (error) {
+    const errorMessage = error instanceof z.ZodError
+      ? formatValidationError(error)
+      : error instanceof Error
+        ? error.message
+        : 'Unknown error occurred';
+
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: `Error creating board: ${errorMessage}`
         }
       ],
       isError: true
