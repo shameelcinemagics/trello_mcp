@@ -259,12 +259,21 @@ export class TrelloClient {
           operation,
           trelloError: JSON.stringify(trelloError)
         });
-        
-        throw trelloError;
+
+        // Throw a real Error so tool handlers (which check `instanceof Error`)
+        // surface the actual reason instead of "Unknown error occurred".
+        throw Object.assign(new Error(trelloError.message), {
+          status: trelloError.status,
+          code: trelloError.code
+        });
       }
     }
-    
-    throw this.handleError(lastError);
+
+    const finalError = this.handleError(lastError);
+    throw Object.assign(new Error(finalError.message), {
+      status: finalError.status,
+      code: finalError.code
+    });
   }
 
   private shouldRetry(error: unknown): boolean {

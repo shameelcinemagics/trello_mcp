@@ -18,18 +18,17 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { createTrelloServer } from './createServer.js';
 
 // --- Configuration from environment --------------------------------------
+// In multi-user mode these act as DEFAULTS/fallbacks. Each caller can override
+// them per request by supplying their own Trello token (and optionally key) —
+// see getTrelloCreds(). The API key identifies the app; the token identifies
+// the user, so typically the key is shared (env) and each user brings a token.
 const TRELLO_API_KEY = process.env.TRELLO_API_KEY;
 const TRELLO_TOKEN = process.env.TRELLO_TOKEN;
 const PORT = parseInt(process.env.PORT ?? '3000', 10);
 const HOST = process.env.HOST ?? '0.0.0.0';
-// Optional shared secret. When set, clients must send `Authorization: Bearer <token>`.
+// Optional shared secret gating who may use this server (separate from the
+// per-user Trello identity). When set, clients must send it via header or ?key=.
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
-
-if (!TRELLO_API_KEY || !TRELLO_TOKEN) {
-  // Safe to log here — this is an HTTP server, not the stdio MCP transport.
-  console.error('Missing TRELLO_API_KEY and/or TRELLO_TOKEN environment variables.');
-  process.exit(1);
-}
 
 const app = express();
 
@@ -67,6 +66,26 @@ function authorize(req: Request, res: Response): boolean {
   return false;
 }
 
+// --- Per-user Trello credentials -----------------------------------------
+// Each caller identifies themselves with their own Trello token (and optionally
+// their own API key). Order of precedence: query param -> header -> env default.
+//   ?trelloToken=... & trelloKey=...     (claude.ai — URL only)
+//   X-Trello-Token / X-Trello-Key headers (header-capable clients)
+// Returns null if no usable key+token could be resolved.
+function firstString(...vals: Array<unknown>): string | undefined {
+  for (const v of vals) {
+    if (typeof v === 'string' && v.length > 0) return v;
+  }
+  return undefined;
+}
+
+function getTrelloCreds(req: Request): { apiKey: string; token: string } | null {
+  const apiKey = firstString(req.query['trelloKey'], req.headers['x-trello-key'], TRELLO_API_KEY);
+  const token = firstString(req.query['trelloToken'], req.headers['x-trello-token'], TRELLO_TOKEN);
+  if (!apiKey || !token) return null;
+  return { apiKey, token };
+}
+
 // --- Health check ---------------------------------------------------------
 app.get('/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok', sessions: Object.keys(transports).length });
@@ -83,7 +102,22 @@ app.post('/mcp', async (req: Request, res: Response) => {
     // Reuse the transport for an existing session.
     transport = transports[sessionId];
   } else if (!sessionId && isInitializeRequest(req.body)) {
-    // New initialization request — create a session-bound transport + server.
+    // New session — resolve THIS caller's Trello identity and bind it to the
+    // session's server instance. All tool calls in this session use these creds.
+    const creds = getTrelloCreds(req);
+    if (!creds) {
+      res.status(400).json({
+        jsonrpc: '2.0',
+        error: {
+          code: -32002,
+          message:
+            'Missing Trello credentials. Provide your own via ?trelloToken=... (and ?trelloKey=... if you have one), or set a default on the server.',
+        },
+        id: null,
+      });
+      return;
+    }
+
     transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (sid: string) => {
@@ -97,7 +131,7 @@ app.post('/mcp', async (req: Request, res: Response) => {
       }
     };
 
-    const server = createTrelloServer(TRELLO_API_KEY!, TRELLO_TOKEN!);
+    const server = createTrelloServer(creds.apiKey, creds.token);
     // Cast works around an exactOptionalPropertyTypes mismatch between the
     // concrete transport's optional `onclose` and the Transport interface.
     await server.connect(transport as Transport);
@@ -130,7 +164,12 @@ app.delete('/mcp', handleSessionRequest);
 
 app.listen(PORT, HOST, () => {
   console.error(`Trello MCP HTTP server listening on http://${HOST}:${PORT}/mcp`);
+  console.error(
+    TRELLO_API_KEY && TRELLO_TOKEN
+      ? 'Default Trello identity is set (used when a caller supplies no token).'
+      : 'No default Trello identity — every caller must supply ?trelloToken=... (multi-user mode).'
+  );
   if (!AUTH_TOKEN) {
-    console.error('WARNING: MCP_AUTH_TOKEN is not set — the endpoint is unauthenticated.');
+    console.error('WARNING: MCP_AUTH_TOKEN is not set — anyone can reach this endpoint.');
   }
 });
